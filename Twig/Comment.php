@@ -27,6 +27,7 @@ use Comment\Service\Front\CommentContentSanitizer;
 use Comment\Service\Front\CommentDefinitionResolver;
 use Comment\Service\Front\CommentPostLimiter;
 use Comment\Service\Front\CommentReporter;
+use Comment\Service\Front\ReviewStructuredData;
 use Symfony\Component\Form\Form;
 use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
@@ -42,6 +43,7 @@ use Symfony\UX\LiveComponent\DefaultActionTrait;
 use Thelia\Core\Form\TheliaFormFactory;
 use Thelia\Model\ConfigQuery;
 use Thelia\Model\MetaDataQuery;
+use Thelia\Model\ProductQuery;
 
 /**
  * The comment block of an element: the comments already accepted, and the form to add one.
@@ -104,6 +106,7 @@ class Comment
         private readonly CommentReporter $reporter,
         private readonly CommentAbuseGuard $abuseGuard,
         private readonly CommentContentSanitizer $sanitizer,
+        private readonly ReviewStructuredData $structuredData,
         private readonly RequestStack $requestStack,
         // Thelia's own Translator: the only one carrying the module catalogues. Twig's |trans
         // goes to the Symfony translator, which on the front office knows the theme catalogue
@@ -163,6 +166,40 @@ class Comment
                 'date' => $comment->getCreatedAt(),
             ],
             $this->search()['items'],
+        );
+    }
+
+    /**
+     * The JSON-LD of the product's accepted reviews, or null when there is nothing to say.
+     *
+     * Only products are described: search engines read an AggregateRating as the rating of a
+     * product, and nothing here knows how to name another kind of element.
+     */
+    public function getStructuredData(): ?string
+    {
+        if ('product' !== $this->ref || !$this->getDefinition()->hasRating()) {
+            return null;
+        }
+
+        $locale = $this->requestStack->getCurrentRequest()?->getLocale() ?? 'en_US';
+        $product = ProductQuery::create()->joinWithI18n($locale)->findPk($this->refId);
+
+        if (null === $product) {
+            return null;
+        }
+
+        $averageRating = $this->getAverageRating();
+
+        if (null === $averageRating || $this->getTotal() < 1) {
+            return null;
+        }
+
+        return $this->structuredData->build(
+            (string) $product->getTitle(),
+            $this->getComments(),
+            $averageRating,
+            $this->getRatingCount() ?? $this->getTotal(),
+            $this->getMaxRating(),
         );
     }
 
