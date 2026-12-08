@@ -5,12 +5,19 @@
 {# Read out here: `this` rescopes inside the nested <twig:> components. #}
 {% set maxRating = this.maxRating %}
 {% set labels = this.labels %}
+{# schema.org markup of the reviews shown below: nothing is printed without an accepted rating.
+   Printed inside the root element, which a live component needs to be single. #}
+{% set structuredData = this.structuredData %}
 
 {# Geometry lives in the module's own stylesheet (assets/comment.css, linked by the theme hook):
    utility classes only this module uses are not in the theme's Tailwind sources, so they would
    never be generated. What is kept from the theme is its type scale and its colours, which the
    theme uses everywhere and which are what makes the block look like the rest of the shop. #}
 <section id="Comments" {{ attributes.defaults({class: 'Comment container-l'}) }}>
+    {# The JSON is escaped for a <script> element (< > & ' " as \uXXXX), hence the raw. #}
+    {% if structuredData %}
+        <script type="application/ld+json">{{ structuredData|raw }}</script>
+    {% endif %}
     <header class="Comment-header">
         <h2 class="h2 text-black">{{ labels.title }}</h2>
         {% if this.total > 0 %}
